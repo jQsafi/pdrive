@@ -3,19 +3,41 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Photo Sync</title>
+    <title>Termux Control Center</title>
     <link rel="stylesheet" href="style.css">
 </head>
 <body>
     <div class="container">
-        <h1>Upload and Sync</h1>
-        <div id="drop-zone">
-            <p>Drag & drop files here or click to select</p>
-            <input type="file" id="file-input" multiple>
-        </div>
-        <div id="file-list"></div>
-        <button id="sync-button">Sync Files</button>
-        <div id="status"></div>
+        <header>
+            <h1>Termux Control Center</h1>
+            <p>Project Sync & Dashboard</p>
+        </header>
+
+        <section class="actions">
+            <h2>Actions</h2>
+            <div class="btn-group">
+                <button id="sync-btn" class="btn">🚀 Trigger Sync</button>
+                <button id="refresh-logs-btn" class="btn btn-secondary">🔄 Refresh Logs</button>
+            </div>
+        </section>
+
+        <section class="log-section">
+            <h2>Sync Logs</h2>
+            <pre id="log-viewer">Loading logs...</pre>
+        </section>
+
+        <section class="file-list">
+            <h2>Public Files</h2>
+            <ul id="files-ul">Loading files...</ul>
+        </section>
+
+        <section class="upload-section">
+            <h2>Upload Media</h2>
+            <form action="/upload" method="POST" enctype="multipart/form-data">
+                <input type="file" name="photo" required>
+                <button type="submit" class="btn">Upload & Sync</button>
+            </form>
+        </section>
     </div>
     <script src="script.js"></script>
 </body>

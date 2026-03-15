@@ -1,92 +1,55 @@
-const dropZone = document.getElementById('drop-zone');
-const fileInput = document.getElementById('file-input');
-const fileList = document.getElementById('file-list');
-const syncButton = document.getElementById('sync-button');
-const statusDiv = document.getElementById('status');
+document.addEventListener('DOMContentLoaded', () => {
+    const syncBtn = document.getElementById('sync-btn');
+    const refreshLogsBtn = document.getElementById('refresh-logs-btn');
+    const logViewer = document.getElementById('log-viewer');
+    const filesUl = document.getElementById('files-ul');
 
-let filesToUpload = [];
-
-// --- Event Listeners ---
-dropZone.addEventListener('click', () => fileInput.click());
-dropZone.addEventListener('dragover', (e) => {
-    e.preventDefault();
-    dropZone.classList.add('dragover');
-});
-dropZone.addEventListener('dragleave', () => {
-    dropZone.classList.remove('dragover');
-});
-dropZone.addEventListener('drop', (e) => {
-    e.preventDefault();
-    dropZone.classList.remove('dragover');
-    handleFiles(e.dataTransfer.files);
-});
-fileInput.addEventListener('change', (e) => {
-    handleFiles(e.target.files);
-});
-syncButton.addEventListener('click', syncFiles);
-
-// --- File Handling ---
-function handleFiles(files) {
-    for (const file of files) {
-        filesToUpload.push(file);
-        const fileItem = document.createElement('div');
-        fileItem.textContent = file.name;
-        fileList.appendChild(fileItem);
-    }
-}
-
-// --- API Calls ---
-async function uploadFiles() {
-    if (filesToUpload.length === 0) {
-        return;
-    }
-
-    const formData = new FormData();
-    for (const file of filesToUpload) {
-        formData.append('files', file);
-    }
-
-    try {
-        const response = await fetch('/upload', {
-            method: 'POST',
-            body: formData
-        });
-        if (!response.ok) {
-            throw new Error('Upload failed');
+    const fetchLogs = async () => {
+        try {
+            const response = await fetch('/api/logs');
+            const data = await response.text();
+            logViewer.innerText = data;
+        } catch (error) {
+            logViewer.innerText = 'Error fetching logs: ' + error.message;
         }
-        statusDiv.textContent = 'Files uploaded successfully.';
-        filesToUpload = [];
-        fileList.innerHTML = '';
-    } catch (error) {
-        statusDiv.textContent = `Error uploading files: ${error.message}`;
-        throw error; // Re-throw to stop the sync process
-    }
-}
+    };
 
-async function syncFiles() {
-    syncButton.disabled = true;
-    statusDiv.textContent = 'Starting sync...';
-
-    try {
-        // First, upload any new files
-        await uploadFiles();
-
-        // Then, trigger the sync process
-        statusDiv.textContent = 'Uploading complete. Now syncing repository...';
-        const response = await fetch('/sync', {
-            method: 'POST'
-        });
-
-        const result = await response.json();
-
-        if (!response.ok) {
-            throw new Error(result.message || 'Sync failed');
+    const fetchFiles = async () => {
+        try {
+            const response = await fetch('/api/files');
+            const data = await response.json();
+            filesUl.innerHTML = '';
+            data.forEach(file => {
+                const li = document.createElement('li');
+                li.innerHTML = `<a href="/${file}" target="_blank">${file}</a>`;
+                filesUl.appendChild(li);
+            });
+        } catch (error) {
+            filesUl.innerText = 'Error fetching files: ' + error.message;
         }
+    };
 
-        statusDiv.innerHTML = `Sync successful! <br><pre>${result.message}</pre>`;
-    } catch (error) {
-        statusDiv.textContent = `Sync process failed: ${error.message}`;
-    } finally {
-        syncButton.disabled = false;
-    }
-}
+    const triggerSync = async () => {
+        syncBtn.innerText = '🔄 Syncing...';
+        syncBtn.disabled = true;
+        try {
+            const response = await fetch('/api/sync');
+            const data = await response.json();
+            alert(data.message);
+            fetchLogs();
+            fetchFiles();
+        } catch (error) {
+            alert('Error triggering sync: ' + error.message);
+        } finally {
+            syncBtn.innerText = '🚀 Trigger Sync';
+            syncBtn.disabled = false;
+        }
+    };
+
+    syncBtn.addEventListener('click', triggerSync);
+    refreshLogsBtn.addEventListener('click', fetchLogs);
+
+    // Initial load
+    fetchLogs();
+    fetchFiles();
+});
