@@ -6,60 +6,61 @@ const { exec } = require('child_process');
 
 const app = express();
 const port = 3000;
-
-// Set up storage for uploaded files
-const storage = multer.diskStorage({
-  destination: (req, file, cb) => {
-    cb(null, 'public/uploads/');
-  },
-  filename: (req, file, cb) => {
-    cb(null, Date.now() + path.extname(file.originalname));
-  },
-});
-
-const upload = multer({ storage: storage });
-
-// Serve static files from the public directory
 app.use(express.static('public'));
+app.use(express.json());
 
-// --- Control Center Endpoints ---
+// --- Conflict Resolution API ---
 
-// 1. Run Sync Script
-app.get('/api/sync', (req, res) => {
-  console.log('🔄 Triggering sync.sh...');
-  exec('./sync.sh > sync.log 2>&1', (error, stdout, stderr) => {
-    if (error) {
-      console.error(`exec error: ${error}`);
-      return res.status(500).json({ status: 'error', message: error.message });
+app.get('/api/conflicts', (req, res) => {
+    const conflictDir = 'public/conflicts';
+    if (!fs.existsSync(conflictDir)) return res.json([]);
+    
+    let conflicts = [];
+    const categories = fs.readdirSync(conflictDir);
+    categories.forEach(cat => {
+        const catDir = path.join(conflictDir, cat);
+        const files = fs.readdirSync(catDir).filter(f => f.endsWith('.conflict.json'));
+        files.forEach(f => {
+            const data = JSON.parse(fs.readFileSync(path.join(catDir, f), 'utf8'));
+            conflicts.push(data);
+        });
+    });
+    res.json(conflicts);
+});
+
+app.post('/api/resolve', (req, res) => {
+    const { file, category, decision } = req.body;
+    const conflictDir = `public/conflicts/${category}`;
+    const targetRepo = path.join(process.env.HOME, category);
+    
+    if (decision === 'keep_new') {
+        // Overwrite target with new file
+        fs.copyFileSync(`${conflictDir}/new_${file}`, `${targetRepo}/${file}`);
+        console.log(`Resolved ${file} by keeping new version in ${category}.`);
+    } else if (decision === 'keep_old') {
+        // Do nothing (keep old version in target)
+        console.log(`Resolved ${file} by keeping old version in ${category}.`);
     }
-    res.json({ status: 'success', message: 'Sync process completed.' });
-  });
+
+    // Cleanup conflict files
+    fs.unlinkSync(`${conflictDir}/new_${file}`);
+    fs.unlinkSync(`${conflictDir}/old_${file}`);
+    fs.unlinkSync(`${conflictDir}/${file}.conflict.json`);
+    
+    res.json({ status: 'success' });
 });
 
-// 2. Read Sync Logs
+// Existing Sync endpoints...
+app.get('/api/sync', (req, res) => {
+    exec('./sync.sh > sync.log 2>&1', (error) => {
+        if (error) return res.status(500).json({ status: 'error', message: error.message });
+        res.json({ status: 'success' });
+    });
+});
+
 app.get('/api/logs', (req, res) => {
-  const logPath = path.join(__dirname, 'sync.log');
-  if (fs.existsSync(logPath)) {
-    const logs = fs.readFileSync(logPath, 'utf8');
-    res.send(logs);
-  } else {
-    res.send('No logs available yet.');
-  }
+    const logPath = 'sync.log';
+    res.send(fs.existsSync(logPath) ? fs.readFileSync(logPath, 'utf8') : 'No logs.');
 });
 
-// 3. List Public Files
-app.get('/api/files', (req, res) => {
-  const publicPath = path.join(__dirname, 'public');
-  fs.readdir(publicPath, (err, files) => {
-    if (err) return res.status(500).send(err);
-    res.json(files.filter(f => !['index.html', 'script.js', 'style.css'].includes(f)));
-  });
-});
-
-app.post('/upload', upload.single('photo'), (req, res) => {
-  res.send('Photo uploaded and sync process triggered.');
-});
-
-app.listen(port, () => {
-  console.log(`🚀 Termux Control Center running at http://localhost:${port}`);
-});
+app.listen(port, () => console.log(`🚀 Control Center listening on port ${port}`));
